@@ -714,6 +714,9 @@
                         </div>
                     </div>
                     
+                    <button id="auth-btn" class="glass-morphism px-4 py-2 rounded-lg hidden md:inline-block hover:bg-white hover:bg-opacity-20">Sign In</button>
+                    <button id="signout-btn" class="glass-morphism px-4 py-2 rounded-lg hidden md:inline-block hover:bg-white hover:bg-opacity-20">Sign Out</button>
+                    
                     <button class="md:hidden text-white" id="mobile-menu-btn">
                         <i class="fas fa-bars text-xl"></i>
                     </button>
@@ -729,6 +732,8 @@
                 <a href="#quizzes" class="block px-3 py-2 hover:text-neon">Find Career</a>
                 <a href="#features" class="block px-3 py-2 hover:text-neon">Features</a>
                 <a href="#contact" class="block px-3 py-2 hover:text-neon">Contact</a>
+                <a href="#" id="mobile-auth-link" class="block px-3 py-2 hover:text-neon">Sign In</a>
+                <a href="#" id="mobile-signout-link" class="hidden block px-3 py-2 hover:text-neon">Sign Out</a>
             </div>
         </div>
     </nav>
@@ -1002,6 +1007,32 @@
     <!-- AOS Animation Library -->
     <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
     
+    <!-- Auth Modal -->
+    <div id="auth-modal" class="fixed inset-0 bg-black bg-opacity-60 hidden items-center justify-center z-[100]">
+        <div class="glass-morphism rounded-2xl p-6 max-w-md w-11/12">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-2xl font-heading font-bold">Welcome</h3>
+                <button id="auth-close" class="text-gray-300 hover:text-white"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="flex gap-2 mb-4">
+                <button id="tab-signin" class="flex-1 toolkit-tab active">Sign In</button>
+                <button id="tab-signup" class="flex-1 toolkit-tab">Create Account</button>
+            </div>
+            <form id="signin-form" class="space-y-3">
+                <input id="signin-email" type="email" class="goal-input" placeholder="Email" required>
+                <input id="signin-password" type="password" class="goal-input" placeholder="Password" required>
+                <button type="submit" class="btn-primary w-full py-3 rounded-lg">Sign In</button>
+            </form>
+            <form id="signup-form" class="space-y-3 hidden mt-2">
+                <input id="signup-name" type="text" class="goal-input" placeholder="Full Name" required>
+                <input id="signup-email" type="email" class="goal-input" placeholder="Email" required>
+                <input id="signup-password" type="password" class="goal-input" placeholder="Password (min 6 chars)" minlength="6" required>
+                <button type="submit" class="btn-primary w-full py-3 rounded-lg">Create Account</button>
+            </form>
+            <p class="text-xs text-gray-400 mt-3">Demo auth: credentials are stored locally in your browser.</p>
+        </div>
+    </div>
+
     <!-- Custom JavaScript -->
     <script>
         // Initialize AOS animations
@@ -1011,6 +1042,96 @@
             once: true,
             offset: 100
         });
+
+        // -------------------- AUTH STATE --------------------
+        const AUTH_USER_KEY = 'futurelens_user';
+        let pendingAction = null; // { action: 'startQuiz'|'navigate', payload: any }
+
+        function getCurrentUser() {
+            try { return JSON.parse(localStorage.getItem(AUTH_USER_KEY) || 'null'); } catch { return null; }
+        }
+
+        function setCurrentUser(user) {
+            if (user) localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+            else localStorage.removeItem(AUTH_USER_KEY);
+            updateAuthUI();
+        }
+
+        function updateAuthUI() {
+            const user = getCurrentUser();
+            const authBtn = document.getElementById('auth-btn');
+            const signoutBtn = document.getElementById('signout-btn');
+            const mobileAuth = document.getElementById('mobile-auth-link');
+            const mobileSignout = document.getElementById('mobile-signout-link');
+            if (!authBtn || !signoutBtn || !mobileAuth || !mobileSignout) return;
+            if (user) {
+                authBtn.classList.add('hidden');
+                signoutBtn.classList.remove('hidden');
+                mobileAuth.classList.add('hidden');
+                mobileSignout.classList.remove('hidden');
+                mobileSignout.textContent = 'Sign Out (' + (user.name || user.email) + ')';
+            } else {
+                authBtn.classList.remove('hidden');
+                signoutBtn.classList.add('hidden');
+                mobileAuth.classList.remove('hidden');
+                mobileSignout.classList.add('hidden');
+            }
+        }
+
+        function openAuthModal(mode = 'signin') {
+            const modal = document.getElementById('auth-modal');
+            if (!modal) return;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            switchAuthTab(mode);
+        }
+
+        function closeAuthModal() {
+            const modal = document.getElementById('auth-modal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function switchAuthTab(mode) {
+            const tabSignin = document.getElementById('tab-signin');
+            const tabSignup = document.getElementById('tab-signup');
+            const signinForm = document.getElementById('signin-form');
+            const signupForm = document.getElementById('signup-form');
+            if (!tabSignin || !tabSignup || !signinForm || !signupForm) return;
+            if (mode === 'signup') {
+                tabSignin.classList.remove('active');
+                tabSignup.classList.add('active');
+                signinForm.classList.add('hidden');
+                signupForm.classList.remove('hidden');
+            } else {
+                tabSignup.classList.remove('active');
+                tabSignin.classList.add('active');
+                signupForm.classList.add('hidden');
+                signinForm.classList.remove('hidden');
+            }
+        }
+
+        function requireAuth(action, payload) {
+            const user = getCurrentUser();
+            if (user) return true;
+            pendingAction = { action, payload };
+            openAuthModal('signin');
+            return false;
+        }
+
+        function runPendingActionIfAny() {
+            if (!pendingAction) return;
+            const { action, payload } = pendingAction;
+            pendingAction = null;
+            if (action === 'startQuiz') {
+                startQuiz(payload);
+            } else if (action === 'navigate') {
+                if (payload && payload.sectionId) scrollToSection(payload.sectionId);
+            } else if (typeof action === 'function') {
+                try { action(payload); } catch {}
+            }
+        }
 
         // Theme toggle functionality
         const themeToggle = document.getElementById('theme-toggle');
@@ -1059,8 +1180,69 @@
             mobileMenu.classList.toggle('hidden');
         });
 
-        // Smooth scroll function
+        // Auth UI events
+        document.addEventListener('click', function(e) {
+            const modal = document.getElementById('auth-modal');
+            if (e.target === modal) closeAuthModal();
+        });
+        const authBtn = document.getElementById('auth-btn');
+        const signoutBtn = document.getElementById('signout-btn');
+        const mobileAuth = document.getElementById('mobile-auth-link');
+        const mobileSignout = document.getElementById('mobile-signout-link');
+        const authClose = document.getElementById('auth-close');
+        const tabSignin = document.getElementById('tab-signin');
+        const tabSignup = document.getElementById('tab-signup');
+        const signinForm = document.getElementById('signin-form');
+        const signupForm = document.getElementById('signup-form');
+
+        if (authBtn) authBtn.addEventListener('click', () => openAuthModal('signin'));
+        if (mobileAuth) mobileAuth.addEventListener('click', (e) => { e.preventDefault(); openAuthModal('signin'); });
+        if (authClose) authClose.addEventListener('click', closeAuthModal);
+        if (tabSignin) tabSignin.addEventListener('click', () => switchAuthTab('signin'));
+        if (tabSignup) tabSignup.addEventListener('click', () => switchAuthTab('signup'));
+        if (signoutBtn) signoutBtn.addEventListener('click', () => { setCurrentUser(null); showNotification('Signed out', 'success'); });
+        if (mobileSignout) mobileSignout.addEventListener('click', (e) => { e.preventDefault(); setCurrentUser(null); showNotification('Signed out', 'success'); });
+
+        if (signinForm) signinForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const email = document.getElementById('signin-email').value.trim();
+            const password = document.getElementById('signin-password').value;
+            const users = JSON.parse(localStorage.getItem('futurelens_users') || '{}');
+            if (!users[email] || users[email].password !== password) {
+                showNotification('Invalid credentials', 'error');
+                return;
+            }
+            setCurrentUser({ email, name: users[email].name || '' });
+            closeAuthModal();
+            showNotification('Signed in successfully', 'success');
+            runPendingActionIfAny();
+        });
+
+        if (signupForm) signupForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const name = document.getElementById('signup-name').value.trim();
+            const email = document.getElementById('signup-email').value.trim();
+            const password = document.getElementById('signup-password').value;
+            const users = JSON.parse(localStorage.getItem('futurelens_users') || '{}');
+            if (users[email]) {
+                showNotification('Account already exists', 'error');
+                return;
+            }
+            users[email] = { name, password };
+            localStorage.setItem('futurelens_users', JSON.stringify(users));
+            setCurrentUser({ email, name });
+            closeAuthModal();
+            showNotification('Account created and signed in', 'success');
+            runPendingActionIfAny();
+        });
+
+        // Smooth scroll function (guard for gated sections)
         function scrollToSection(sectionId) {
+            const gated = ['quizzes'];
+            if (gated.includes(sectionId) && !getCurrentUser()) {
+                requireAuth('navigate', { sectionId });
+                return;
+            }
             document.getElementById(sectionId).scrollIntoView({ 
                 behavior: 'smooth' 
             });
@@ -2092,8 +2274,9 @@
         let quizStartTime = null;
         let quizResults = null;
 
-        // Start quiz function
+        // Start quiz function (guarded)
         function startQuiz(quizType) {
+            if (!requireAuth('startQuiz', quizType)) return;
             currentQuiz = quizType;
             currentQuestionIndex = 0;
             userAnswers = {};
@@ -4083,6 +4266,7 @@
         // Initialize the quiz system
         document.addEventListener('DOMContentLoaded', function() {
             populateDeepQuizQuestions();
+            updateAuthUI();
             
             // Add enhanced interactivity
             const resourceCards = document.querySelectorAll('.resource-card');
