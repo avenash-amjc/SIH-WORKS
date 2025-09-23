@@ -714,6 +714,13 @@
                         </div>
                     </div>
                     
+                    <!-- Auth Controls -->
+                    <button id="signin-btn" onclick="openAuthModal('signin')" class="glass-morphism px-4 py-2 rounded-lg hidden md:inline-flex hover:bg-white hover:bg-opacity-20">Sign In</button>
+                    <div id="user-info" class="hidden items-center space-x-3">
+                        <span id="user-name" class="text-sm text-gray-300"></span>
+                        <button id="signout-btn" onclick="signOut()" class="glass-morphism px-3 py-2 rounded-lg hover:bg-white hover:bg-opacity-20">Sign Out</button>
+                    </div>
+                    
                     <button class="md:hidden text-white" id="mobile-menu-btn">
                         <i class="fas fa-bars text-xl"></i>
                     </button>
@@ -729,9 +736,39 @@
                 <a href="#quizzes" class="block px-3 py-2 hover:text-neon">Find Career</a>
                 <a href="#features" class="block px-3 py-2 hover:text-neon">Features</a>
                 <a href="#contact" class="block px-3 py-2 hover:text-neon">Contact</a>
+                <a href="#" id="mobile-signin-link" onclick="openAuthModal('signin'); document.getElementById('mobile-menu').classList.add('hidden');" class="block px-3 py-2 hover:text-neon">Sign In</a>
+                <a href="#" id="mobile-signout-link" onclick="signOut(); document.getElementById('mobile-menu').classList.add('hidden');" class="block px-3 py-2 hover:text-neon hidden">Sign Out</a>
             </div>
         </div>
     </nav>
+
+    <!-- Auth Modal -->
+    <div id="auth-modal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black bg-opacity-60" onclick="closeAuthModal()"></div>
+        <div class="relative max-w-md mx-auto mt-32 bg-charcoal glass-morphism rounded-2xl p-6">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-xl font-heading font-bold">Account</h3>
+                <button onclick="closeAuthModal()" class="text-gray-400 hover:text-white"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="flex mb-4 space-x-2">
+                <button id="tab-signin" onclick="openAuthModal('signin')" class="flex-1 toolkit-tab active">Sign In</button>
+                <button id="tab-signup" onclick="openAuthModal('signup')" class="flex-1 toolkit-tab">Create Account</button>
+            </div>
+            <form id="signin-form" onsubmit="handleSignin(event)" class="space-y-3">
+                <input type="email" id="signin-email" class="goal-input" placeholder="Email" required>
+                <input type="password" id="signin-password" class="goal-input" placeholder="Password" required>
+                <button type="submit" class="btn-primary w-full py-2 rounded-lg">Sign In</button>
+                <div class="text-center text-sm text-gray-400">No account? <a href="#" onclick="openAuthModal('signup')" class="text-neon">Create one</a></div>
+            </form>
+            <form id="signup-form" onsubmit="handleSignup(event)" class="space-y-3 hidden mt-2">
+                <input type="text" id="signup-name" class="goal-input" placeholder="Full name" required>
+                <input type="email" id="signup-email" class="goal-input" placeholder="Email" required>
+                <input type="password" id="signup-password" class="goal-input" placeholder="Password" required>
+                <button type="submit" class="btn-primary w-full py-2 rounded-lg">Create Account</button>
+                <div class="text-center text-sm text-gray-400">Have an account? <a href="#" onclick="openAuthModal('signin')" class="text-neon">Sign in</a></div>
+            </form>
+        </div>
+    </div>
 
     <!-- Hero Section -->
     <section id="home" class="min-h-screen flex items-center justify-center gradient-bg relative overflow-hidden">
@@ -2094,6 +2131,11 @@
 
         // Start quiz function
         function startQuiz(quizType) {
+            if (!isAuthenticated()) {
+                window.pendingAction = function() { startQuiz(quizType); };
+                openAuthModal('signin');
+                return;
+            }
             currentQuiz = quizType;
             currentQuestionIndex = 0;
             userAnswers = {};
@@ -4083,6 +4125,7 @@
         // Initialize the quiz system
         document.addEventListener('DOMContentLoaded', function() {
             populateDeepQuizQuestions();
+            updateAuthUI();
             
             // Add enhanced interactivity
             const resourceCards = document.querySelectorAll('.resource-card');
@@ -4105,6 +4148,99 @@
                 });
             });
         });
+
+        // ===== Auth (Demo - localStorage) =====
+        function getUsers() {
+            try { return JSON.parse(localStorage.getItem('fl_users') || '{}'); } catch(e) { return {}; }
+        }
+        function saveUsers(users) { localStorage.setItem('fl_users', JSON.stringify(users)); }
+        function simpleHash(str) {
+            // Lightweight non-crypto hash for demo only
+            let hash = 5381; for (let i = 0; i < str.length; i++) { hash = ((hash << 5) + hash) + str.charCodeAt(i); }
+            return (hash >>> 0).toString(16);
+        }
+        function isAuthenticated() { return !!localStorage.getItem('fl_current_user'); }
+        function getCurrentUser() {
+            try { return JSON.parse(localStorage.getItem('fl_current_user')); } catch(e) { return null; }
+        }
+        function openAuthModal(mode) {
+            const modal = document.getElementById('auth-modal');
+            const signInForm = document.getElementById('signin-form');
+            const signUpForm = document.getElementById('signup-form');
+            const tabIn = document.getElementById('tab-signin');
+            const tabUp = document.getElementById('tab-signup');
+            if (!modal) return;
+            modal.classList.remove('hidden');
+            if (mode === 'signup') {
+                signInForm.classList.add('hidden');
+                signUpForm.classList.remove('hidden');
+                tabIn.classList.remove('active');
+                tabUp.classList.add('active');
+            } else {
+                signUpForm.classList.add('hidden');
+                signInForm.classList.remove('hidden');
+                tabUp.classList.remove('active');
+                tabIn.classList.add('active');
+            }
+        }
+        function closeAuthModal() {
+            const modal = document.getElementById('auth-modal');
+            if (modal) modal.classList.add('hidden');
+        }
+        function handleSignin(event) {
+            event.preventDefault();
+            const email = document.getElementById('signin-email').value.trim().toLowerCase();
+            const password = document.getElementById('signin-password').value;
+            const users = getUsers();
+            const user = users[email];
+            if (!user) { showNotification('Account not found. Please sign up.', 'error'); return; }
+            if (user.passwordHash !== simpleHash(password)) { showNotification('Incorrect password.', 'error'); return; }
+            localStorage.setItem('fl_current_user', JSON.stringify({ email: user.email, name: user.name }));
+            updateAuthUI();
+            closeAuthModal();
+            showNotification('Signed in successfully!', 'success');
+            if (typeof window.pendingAction === 'function') { const act = window.pendingAction; window.pendingAction = null; act(); }
+        }
+        function handleSignup(event) {
+            event.preventDefault();
+            const name = document.getElementById('signup-name').value.trim();
+            const email = document.getElementById('signup-email').value.trim().toLowerCase();
+            const password = document.getElementById('signup-password').value;
+            const users = getUsers();
+            if (users[email]) { showNotification('Account already exists. Please sign in.', 'error'); return; }
+            users[email] = { email: email, name: name, passwordHash: simpleHash(password) };
+            saveUsers(users);
+            localStorage.setItem('fl_current_user', JSON.stringify({ email: email, name: name }));
+            updateAuthUI();
+            closeAuthModal();
+            showNotification('Account created. You are now signed in!', 'success');
+            if (typeof window.pendingAction === 'function') { const act = window.pendingAction; window.pendingAction = null; act(); }
+        }
+        function signOut() {
+            localStorage.removeItem('fl_current_user');
+            updateAuthUI();
+            showNotification('Signed out.', 'success');
+        }
+        function updateAuthUI() {
+            const user = getCurrentUser();
+            const signinBtn = document.getElementById('signin-btn');
+            const userInfo = document.getElementById('user-info');
+            const userName = document.getElementById('user-name');
+            const mobileSignIn = document.getElementById('mobile-signin-link');
+            const mobileSignOut = document.getElementById('mobile-signout-link');
+            if (user) {
+                if (signinBtn) signinBtn.classList.add('hidden');
+                if (userInfo) userInfo.classList.remove('hidden');
+                if (userName) userName.textContent = `Hello, ${user.name}`;
+                if (mobileSignIn) mobileSignIn.classList.add('hidden');
+                if (mobileSignOut) mobileSignOut.classList.remove('hidden');
+            } else {
+                if (signinBtn) signinBtn.classList.remove('hidden');
+                if (userInfo) userInfo.classList.add('hidden');
+                if (mobileSignIn) mobileSignIn.classList.remove('hidden');
+                if (mobileSignOut) mobileSignOut.classList.add('hidden');
+            }
+        }
     </script>
 </body>
 </html>
